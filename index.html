@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVIS</title>
+<style>
+  body { font-family: sans-serif; background: #0b1020; color: #e8ecff; margin: 0; padding: 16px; display: flex; flex-direction: column; min-height: 100vh; }
+  h1 { text-align: center; margin: 8px 0 16px; }
+  #log { flex: 1; overflow-y: auto; padding: 8px; }
+  .msg { margin: 8px 0; padding: 10px 14px; border-radius: 14px; max-width: 85%; line-height: 1.4; }
+  .user { background: #2b3a78; margin-left: auto; }
+  .bot { background: #1b2342; }
+  #mic { width: 88px; height: 88px; border-radius: 50%; border: none; background: #4f6bff; color: white; font-size: 36px; margin: 16px auto; display: block; }
+  #mic.on { background: #e5484d; }
+  #status { text-align: center; opacity: 0.7; min-height: 22px; }
+  #setup { background: #141a33; padding: 12px; border-radius: 12px; margin-bottom: 12px; }
+  #setup input { width: 100%; box-sizing: border-box; margin: 4px 0; padding: 10px; border-radius: 8px; border: 1px solid #334; background: #0b1020; color: white; }
+  #setup button { padding: 10px 16px; border-radius: 8px; border: none; background: #4f6bff; color: white; }
+  select { padding: 8px; border-radius: 8px; background: #0b1020; color: white; border: 1px solid #334; }
+</style>
+</head>
+<body>
+<h1>JARVIS</h1>
+
+<div id="setup">
+  <div>सर्व्हरची लिंक:</div>
+  <input id="url" placeholder="https://jarvis-server-2.onrender.com">
+  <div>तुमचा गुप्त पासवर्ड (APP_TOKEN):</div>
+  <input id="token" type="password" placeholder="पासवर्ड">
+  <div style="margin:6px 0">भाषा:
+    <select id="lang">
+      <option value="mr-IN">मराठी</option>
+      <option value="hi-IN">हिंदी</option>
+      <option value="en-IN">English</option>
+    </select>
+  </div>
+  <button onclick="saveSetup()">सेव्ह करा</button>
+</div>
+
+<div id="log"></div>
+<div id="status"></div>
+<button id="mic" onclick="toggleMic()">🎤</button>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let history = [];
+let rec = null;
+let listening = false;
+
+$('url').value = localStorage.getItem('jarvis_url') || '';
+$('token').value = localStorage.getItem('jarvis_token') || '';
+$('lang').value = localStorage.getItem('jarvis_lang') || 'mr-IN';
+
+function saveSetup() {
+  localStorage.setItem('jarvis_url', $('url').value.trim().replace(/\/$/, ''));
+  localStorage.setItem('jarvis_token', $('token').value.trim());
+  localStorage.setItem('jarvis_lang', $('lang').value);
+  $('status').textContent = 'सेव्ह झालं';
+}
+
+function add(text, who) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + who;
+  d.textContent = text;
+  $('log').appendChild(d);
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+function speak(text) {
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = $('lang').value;
+  speechSynthesis.speak(u);
+}
+
+async function ask(text) {
+  const url = localStorage.getItem('jarvis_url');
+  const token = localStorage.getItem('jarvis_token');
+  if (!url) { $('status').textContent = 'आधी सर्व्हरची लिंक सेव्ह करा'; return; }
+  history.push({ role: 'user', content: text });
+  add(text, 'user');
+  $('status').textContent = 'विचार करतोय... (पहिल्यांदा एक मिनिट लागू शकतं)';
+  try {
+    const r = await fetch(url + '/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-app-token': token },
+      body: JSON.stringify({ messages: history })
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || 'error');
+    history.push({ role: 'assistant', content: data.reply });
+    add(data.reply, 'bot');
+    speak(data.reply);
+    $('status').textContent = '';
+  } catch (e) {
+    $('status').textContent = 'अडचण: ' + e.message;
+  }
+}
+
+function toggleMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { $('status').textContent = 'हा ब्राउझर आवाज ओळखत नाही. Chrome वापरा.'; return; }
+  if (listening) { rec.stop(); return; }
+  speechSynthesis.cancel();
+  rec = new SR();
+  rec.lang = $('lang').value;
+  rec.interimResults = false;
+  rec.onstart = () => { listening = true; $('mic').classList.add('on'); $('status').textContent = 'ऐकतोय...'; };
+  rec.onend = () => { listening = false; $('mic').classList.remove('on'); };
+  rec.onerror = (e) => { $('status').textContent = 'माइक अडचण: ' + e.error; };
+  rec.onresult = (e) => { ask(e.results[0][0].transcript); };
+  rec.start();
+}
+</script>
+</body>
+</html>
