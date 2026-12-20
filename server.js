@@ -1,6 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const rateLimit = require("express-rate-limit");
+const path = require("path");
 
 const app = express();
 app.set("trust proxy", 1);
@@ -25,6 +26,10 @@ Personality:
 `;
 
 app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "index.html"));
+});
+
+app.get("/health", (req, res) => {
   res.send("JARVIS server is running");
 });
 
